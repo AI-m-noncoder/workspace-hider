@@ -339,10 +339,26 @@ class ScenarioEditorDialog(ctk.CTkToplevel):
         trigger_row.grid_columnconfigure(0, weight=1)
 
         self._trigger_val_var = tk.StringVar()
-        ctk.CTkEntry(trigger_row, textvariable=self._trigger_val_var,
-                     fg_color="#F9FAFB", border_color=CARD_BORDER,
-                     text_color=TEXT, font=ctk.CTkFont(size=12)).grid(
-            row=0, column=0, sticky="ew")
+
+        # Text entry — used for hotkey and voice
+        self._trigger_val_entry = ctk.CTkEntry(
+            trigger_row, textvariable=self._trigger_val_var,
+            fg_color="#F9FAFB", border_color=CARD_BORDER,
+            text_color=TEXT, font=ctk.CTkFont(size=12),
+        )
+        self._trigger_val_entry.grid(row=0, column=0, sticky="ew")
+
+        # Dropdown — used for clap (single / double / triple)
+        _CLAP_OPTIONS = ["single", "double", "triple"]
+        self._clap_combo = ctk.CTkComboBox(
+            trigger_row, variable=self._trigger_val_var,
+            values=_CLAP_OPTIONS, state="readonly", width=160,
+            fg_color=CARD_BG, border_color=CARD_BORDER,
+            button_color=GREEN, dropdown_hover_color=GREEN_LIGHT,
+        )
+        # hidden by default; shown via _on_trigger_type_change
+        self._clap_combo.grid(row=0, column=0, sticky="w")
+        self._clap_combo.grid_remove()
 
         self._trigger_hint_var = tk.StringVar(value=_TRIGGER_HINTS["hotkey"])
         ctk.CTkLabel(info, textvariable=self._trigger_hint_var,
@@ -419,15 +435,24 @@ class ScenarioEditorDialog(ctk.CTkToplevel):
         self._enabled_var.set(scenario.enabled)
         self._trigger_type_var.set(scenario.trigger.type.value)
         self._on_trigger_type_change(scenario.trigger.type.value)
+        # Set value after type change so the right widget is already visible
         self._trigger_val_var.set(scenario.trigger.value)
         self._delay_var.set(str(scenario.delay_between_actions_ms))
         self._refresh_action_list()
 
     def _on_trigger_type_change(self, choice: str):
         self._trigger_hint_var.set(_TRIGGER_HINTS.get(choice, ""))
-        if not self._trigger_val_var.get():
-            defaults = {"clap": "double", "hotkey": "ctrl+alt+", "voice": ""}
-            self._trigger_val_var.set(defaults.get(choice, ""))
+        if choice == "clap":
+            self._trigger_val_entry.grid_remove()
+            self._clap_combo.grid()
+            # Set a default if the current value isn't a valid clap option
+            if self._trigger_val_var.get() not in ("single", "double", "triple"):
+                self._trigger_val_var.set("double")
+        else:
+            self._clap_combo.grid_remove()
+            self._trigger_val_entry.grid()
+            if not self._trigger_val_var.get():
+                self._trigger_val_var.set("ctrl+alt+" if choice == "hotkey" else "")
 
     def _refresh_action_list(self):
         self._actions_listbox.delete(0, "end")

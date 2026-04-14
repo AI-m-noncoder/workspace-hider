@@ -54,8 +54,12 @@ except ImportError:
 # Constants
 # ---------------------------------------------------------------------------
 
-SAMPLE_RATE = 16_000          # Hz — Vosk models expect 16 kHz mono
-BLOCK_SIZE  = 8_000           # samples per microphone callback (~0.5 s)
+SAMPLE_RATE   = 16_000        # Hz — Vosk models expect 16 kHz mono
+BLOCK_SIZE    = 8_000         # samples per microphone callback (~0.5 s)
+# SharedAudioInput sends 480-sample chunks (30 ms) for clap granularity.
+# Vosk needs bigger chunks to produce non-empty results — accumulate until
+# we have at least VOSK_MIN_SAMPLES before calling AcceptWaveform.
+VOSK_MIN_SAMPLES = 4_000      # 250 ms worth of audio per Vosk call
 from paths import models_dir as _models_dir
 DEFAULT_MODEL_DIR = _models_dir()
 
@@ -95,6 +99,7 @@ class VoiceTrigger:
         self._stop_event = threading.Event()
         self._thread: Optional[threading.Thread] = None
         self._model: Optional[object] = None   # vosk.Model
+        self._audio_buffer = bytearray()       # accumulates small chunks
 
     # ------------------------------------------------------------------
     # Public API (same contract as _VoiceTriggerStub)
@@ -176,26 +181,58 @@ class VoiceTrigger:
         self._recognition_loop(recogniser)
 
     def _recognition_loop(self, recogniser) -> None:
-        """Drain the audio queue and feed chunks into the Vosk recogniser."""
+        """Drain the audio queue and feed chunks into the Vosk recogniser.
+
+        SharedAudioInput sends 480-sample (30 ms) chunks optimised for clap
+        detection.  Vosk needs at least ~250 ms of audio to produce non-empty
+        results, so we accumulate chunks in a bytearray buffer and only call
+        AcceptWaveform once we have VOSK_MIN_SAMPLES samples.
+        """
+        bytes_per_sample = 2  # int16
+        min_bytes = VOSK_MIN_SAMPLES * bytes_per_sample
+        buf = self._audio_buffer  # shared mutable buffer
+
         while not self._stop_event.is_set():
             try:
                 chunk = self._audio_queue.get(timeout=0.5)
             except queue.Empty:
+                # Flush whatever is in the buffer so a trailing word isn't lost
+                if buf:
+                    self._feed_vosk(recogniser, bytes(buf))
+                    buf.clear()
                 continue
 
-            if recogniser.AcceptWaveform(chunk):
-                # Full utterance result
-                result = json.loads(recogniser.Result())
-                text = result.get("text", "").strip()
-                if text:
-                    log.debug("VoiceTrigger recognised: %r", text)
-                    self._match_and_fire(text)
-            else:
-                # Partial result — cheaper check for low-latency response
-                partial = json.loads(recogniser.PartialResult())
-                partial_text = partial.get("partial", "").strip()
-                if partial_text:
-                    self._match_and_fire(partial_text)
+            buf.extend(chunk)
+            if len(buf) < min_bytes:
+                continue  # keep accumulating
+
+            self._feed_vosk(recogniser, bytes(buf))
+            buf.clear()
+
+    def _feed_vosk(self, recogniser, data: bytes) -> None:
+        """Feed *data* to Vosk and fire on any recognised text."""
+        if recogniser.AcceptWaveform(data):
+            result = json.loads(recogniser.Result())
+            text = result.get("text", "").strip()
+            if text:
+                log.debug("VoiceTrigger recognised (final): %r", text)
+                self._match_and_fire(text)
+        else:
+            partial = json.loads(recogniser.PartialResult())
+            partial_text = partial.get("partial", "").strip()
+            if partial_text:
+                log.debug("VoiceTrigger recognised (partial): %r", partial_text)
+                self._match_and_fire(partial_text)
+
+    @staticmethod
+    def _normalize(text: str) -> str:
+        """Lowercase and strip punctuation so Vosk output matches user phrases.
+
+        Vosk never produces punctuation, so phrases like 'давай!' must be
+        cleaned before comparison.
+        """
+        import re
+        return re.sub(r"[^\w\s]", "", text.lower()).strip()
 
     def _match_and_fire(self, text: str) -> None:
         """Check *text* against registered phrases and call on_trigger if matched.
@@ -206,10 +243,10 @@ class VoiceTrigger:
         Args:
             text: Recognised speech text.
         """
-        lower = text.lower()
+        normalized = self._normalize(text)
         for scenario in self._scenarios:
-            phrase = scenario.trigger.value.lower().strip()
-            if phrase and phrase in lower:
+            phrase = self._normalize(scenario.trigger.value)
+            if phrase and phrase in normalized:
                 log.info(
                     "VoiceTrigger: phrase %r matched in %r → '%s'",
                     phrase, text, scenario.name,
