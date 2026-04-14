@@ -1,0 +1,117 @@
+{
+  "log_level": "INFO",
+  "log_file": "workspace_launcher.log",
+  "scenarios": [
+    {
+      "id": "morning1",
+      "name": "Morning Work Setup",
+      "enabled": true,
+      "trigger": {
+        "type": "hotkey",
+        "value": "ctrl+alt+m"
+      },
+      "delay_between_actions_ms": 700,
+      "actions": [
+        {
+          "type": "open_app",
+          "value": "Google Chrome",
+          "args": []
+        },
+        {
+          "type": "sleep",
+          "value": 1500
+        },
+        {
+          "type": "open_url",
+          "value": "https://calendar.google.com"
+        },
+        {
+          "type": "open_url",
+          "value": "https://mail.google.com"
+        },
+        {
+          "type": "open_url",
+          "value": "https://github.com"
+        },
+        {
+          "type": "open_folder",
+          "value": "~/Documents/Projects"
+        }
+      ]
+    },
+    {
+      "id": "client1",
+      "name": "Client Call Setup",
+      "enabled": true,
+      "trigger": {
+        "type": "hotkey",
+        "value": "ctrl+alt+c"
+      },
+      "delay_between_actions_ms": 600,
+      "actions": [
+        {
+          "type": "open_app",
+          "value": "Zoom",
+          "args": []
+        },
+        {
+          "type": "sleep",
+          "value": 1000
+        },
+        {
+          "type": "open_url",
+          "value": "https://docs.google.com"
+        },
+        {
+          "type": "open_url",
+          "value": "https://calendar.google.com"
+        },
+        {
+          "type": "open_file",
+          "value": "~/Documents/Notes/client_notes.txt",
+          "fatal": false
+        }
+      ]
+    },
+    {
+      "id": "debug1",
+      "name": "Debug Session",
+      "enabled": true,
+      "trigger": {
+        "type": "hotkey",
+        "value": "ctrl+alt+d"
+      },
+      "delay_between_actions_ms": 500,
+      "actions": [
+        {
+          "type": "open_app",
+          "value": "Visual Studio Code",
+          "args": []
+        },
+        {
+          "type": "sleep",
+          "value": 1200
+        },
+        {
+          "type": "open_url",
+          "value": "https://localhost:3000"
+        },
+        {
+          "type": "open_url",
+          "value": "https://localhost:8080"
+        },
+        {
+          "type": "open_urls",
+          "value": [
+            "https://github.com/issues",
+            "https://sentry.io"
+          ]
+        },
+        {
+          "type": "open_folder",
+          "value": "~/Documents/Projects"
+        }
+      ]
+    }
+  ]
+}

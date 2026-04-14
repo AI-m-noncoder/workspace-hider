@@ -1,0 +1,12 @@
+# Workspace Launcher — Python 3.12
+#
+# Core dependency: global hotkey listening
+# pynput works on macOS, Windows, and Linux via platform backends.
+#
+# macOS note: pynput requires Accessibility permissions.
+#   System Settings → Privacy & Security → Accessibility → add Terminal / your app.
+#
+# Windows note: no special permissions required for user-level hotkeys.
+#
+pynput>=1.7.6
+customtkinter>=5.2.0
